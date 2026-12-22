@@ -41,6 +41,7 @@ public class GameView extends View {
 
     final MainActivity host;
     final Paint paint = new Paint();
+    BitmapShader soil;
     final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     final HashMap<String, Bitmap> images = new HashMap<>();
     int level, mode = STORY, page;
@@ -192,21 +193,29 @@ public class GameView extends View {
 
     void space(Canvas c, float scroll) {
         c.drawColor(0xFF020106);
-        for (int i = 0; i < 160; i++) {
-            float sx = ((i * 733 % 997) / 997f * W - scroll * (1 + i % 3)) % W;
+        java.util.Random stars = new java.util.Random(7);
+        for (int i = 0; i < 140; i++) {
+            float sx = ((stars.nextFloat() * W - scroll * (i % 3 + 1) * 0.2f) % W + W) % W;
+            float sy = stars.nextFloat() * H;
             paint.setColor(i % 9 == 0 ? NEON : 0xFFCFD8FF);
-            c.drawCircle(sx < 0 ? sx + W : sx, (i * 389 % 991) / 991f * H, 1 + i % 3, paint);
+            c.drawCircle(sx, sy, H * (i % 17 == 0 ? 0.004f : 0.0018f), paint);
         }
         paint.setColor(Color.WHITE);
-        image(c, "sun", W * 0.09f, H * 0.45f, H * 0.22f, false);
-        image(c, "earth", W * 0.84f, H * 0.45f, H * 0.2f, false);
+        image(c, "sun", W * 0.04f, H * 0.24f, H * 0.3f, false);
+        image(c, "earth", W * 0.88f, H * 0.3f, H * 0.14f, false);
     }
 
+    // أرض متصلة: الصورة تتكرر معكوسة فلا تظهر حدود
     void tiles(Canvas c, float shift, float top) {
-        float s = H * 0.4f;
-        for (float ty = top; ty < H; ty += s)
-            for (float tx = -(((shift % s) + s) % s); tx < W; tx += s)
-                c.drawBitmap(img("tile"), null, new RectF(tx, ty, tx + s + 1, ty + s + 1), paint);
+        if (soil == null) soil = new BitmapShader(img("tile"), Shader.TileMode.MIRROR, Shader.TileMode.MIRROR);
+        Matrix m = new Matrix();
+        float s = H * 0.4f / img("tile").getWidth();
+        m.setScale(s, s);
+        m.postTranslate(-shift, top);
+        soil.setLocalMatrix(m);
+        paint.setShader(soil);
+        c.drawRect(0, top, W, H, paint);
+        paint.setShader(null);
     }
 
     void panel(Canvas c, RectF r, boolean lit) {
