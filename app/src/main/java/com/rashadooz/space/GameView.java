@@ -11,17 +11,33 @@ import java.util.HashMap;
 
 public class GameView extends View {
     static final int NEON = 0xFF00E5FF, RED = 0xFF8B0F24, PURPLE = 0xFF6A1FB0;
-    static final int STORY = 0, PLAY = 1, WIN = 2, LOSE = 3;
+    static final int STORY = 0, PLAY = 1, WIN = 2, LOSE = 3, OUTRO = 4;
+    static boolean en;
+    static String t(String s) { String[] p = s.split("~"); return en && p.length > 1 ? p[1] : p[0]; }
 
-    static final String[][] STORY11 = {
-        {"pad", "16 يوليو 1969. ثلاثة رجال فوق صاروخ Saturn V، والعالم كله يحبس أنفاسه."},
-        {"rocket", "انطلاق! أرمسترونغ وألدرن وكولينز في طريقهم إلى القمر."},
-        {"cabin", "20 يوليو. المركبة Eagle تنفصل، وكولينز يبقى وحيداً في المدار."},
-        {"sky", "إنذار 1202! وموقع الهبوط مليء بالصخور. أرمسترونغ يتحكم يدوياً... الآن دورك.\nتجاوز المنطقة الحمراء واهبط في الزرقاء ببطء قبل نفاد الوقود."}};
-    static final String[][] STORY17 = {
-        {"v17", "ديسمبر 1972. Apollo 17، آخر رحلة بشر إلى القمر في برنامج أبولو."},
-        {"moon", "سيرنان وشميت في وادي Taurus-Littrow، ومعهما العربة القمرية."},
-        {"man", "اجمع العينات من 3 مواقع (توقف عند كل علم) ثم عد إلى المركبة قبل نفاد الأكسجين.\nالقفز العنيف يكسر العربة."}};
+    static final String[][][] INTRO = {{
+        {"pad", "16 يوليو 1969. ثلاثة رجال فوق Saturn V والعالم يحبس أنفاسه.~16 July 1969. Three men atop a Saturn V. The world holds its breath."},
+        {"rocket", "انطلاق! 2900 طن تترك الأرض.~Liftoff! 2,900 tonnes leave the Earth."},
+        {"cabin", "ثلاثة أيام إلى القمر، ثم تنفصل Eagle ويبقى كولينز وحيداً.~Three days to the Moon. Eagle undocks and Collins stays alone."},
+        {"lm", "إنذار 1202 وصخور تحتك! تجاوز الأحمر واهبط ببطء في الأزرق.~1202 alarm, boulders below! Clear the red zone, land softly in the blue."}
+    }, {
+        {"v17", "ديسمبر 1972. Apollo 17 تنطلق ليلاً، آخر رحلة في برنامج أبولو.~December 1972. Apollo 17 launches at night, the last of Apollo."},
+        {"man", "اجمع العينات من 3 مواقع (توقف عند كل علم) وعد قبل نفاد الأكسجين.~Sample 3 sites (stop at each flag) and return before oxygen runs out."}
+    }, {
+        {"ship", "2033. أول طاقم إلى المريخ على متن Starship.~2033. The first crew to Mars rides Starship."},
+        {"sun", "اليوم 112: عاصفة شمسية تحرق الملاحة، وخزان الوقود يتسرب!~Day 112: a solar storm fries navigation and a tank starts leaking!"},
+        {"mars", "قد المركبة يدوياً وسط الحطام. اجمع الجليد للطاقة، وشغّل الدرع عند التوهج.~Fly manually through debris. Grab ice for power; raise the shield for flares."}
+    }};
+    static final String[][][] OUTRO_PAGES = {{
+        {"man", "خطوة صغيرة لإنسان، وقفزة عملاقة للبشرية.~One small step for man, one giant leap for mankind."},
+        {"ascent", "بعد 21 ساعة ترتفع Eagle وتلتحم بمركبة كولينز.~After 21 hours Eagle lifts off and docks with Collins."},
+        {"splash", "24 يوليو: سقوط آمن في المحيط الهادئ. عدتم أبطالاً.~24 July: safe splashdown in the Pacific. Heroes are home."}
+    }, {
+        {"ascent", "سيرنان آخر من يغادر سطح القمر.~Cernan is the last person to leave the surface."},
+        {"splash", "19 ديسمبر 1972: العودة إلى الأرض. انتهى عصر وبدأ حلم.~19 December 1972: home. An era ends, a dream begins."}
+    }, {
+        {"mars", "على آخر قطرة وقود تدخلون مدار المريخ. القادم: عصر المستقبل.~On the last drop of fuel you reach Mars orbit. Next: the Future Age."}
+    }};
 
     final MainActivity host;
     final Paint paint = new Paint();
@@ -42,7 +58,7 @@ public class GameView extends View {
     GameView(MainActivity host, int level) {
         super(host);
         this.host = host;
-        this.level = Math.min(level, 2);
+        this.level = Math.min(level, 3);
     }
 
     Bitmap img(String name) {
@@ -61,11 +77,14 @@ public class GameView extends View {
     void start() {
         mode = PLAY;
         left = right = up = air = alarmDone = false;
+        for (float[] o : rocks) o[0] = -1;
+        power = 100; hull = 3; spawn = hit = 0;
         damage = got = 0;
         alarm = 0;
         x = 0;
         taken[0] = taken[1] = taken[2] = false;
         if (level == 1) { y = 150; vx = 8; vy = -4; fuel = 45; }
+        else if (level == 3) { y = 0.5f; time = 0; }
         else { y = ground(0); vx = vy = 0; time = 100; }
     }
 
@@ -86,10 +105,10 @@ public class GameView extends View {
         alarm -= dt;
         if (y > 0) return;
         y = 0;
-        if (x > 200 && x < 390) end(false, "ارتطمت بالصخور في المنطقة الحمراء.");
-        else if (x < 420 || x > 520) end(false, "هبطت خارج منطقة الهبوط.");
-        else if (vy < -2.5f || Math.abs(vx) > 1.5f) end(false, "الهبوط عنيف جداً.");
-        else end(true, "هنا قاعدة السكون... النسر قد هبط!");
+        if (x > 200 && x < 390) end(false, t("ارتطمت بالصخور في المنطقة الحمراء.~You hit the boulders."));
+        else if (x < 420 || x > 520) end(false, t("هبطت خارج منطقة الهبوط.~You missed the landing zone."));
+        else if (vy < -2.5f || Math.abs(vx) > 1.5f) end(false, t("الهبوط عنيف جداً.~Landing too hard."));
+        else end(true, t("هنا قاعدة السكون... النسر قد هبط!~Tranquility Base here. The Eagle has landed!"));
     }
 
     void updateRover(float dt) {
@@ -123,24 +142,83 @@ public class GameView extends View {
                 got++;
             }
         }
-        if (damage >= 3) end(false, "تحطمت العربة.");
-        else if (time <= 0) end(false, "نفد الأكسجين.");
-        else if (got == 3 && x < 8 && Math.abs(vx) < 3) end(true, "عدت بالعينات، ومنها التربة البرتقالية الشهيرة!");
+        if (damage >= 3) end(false, t("تحطمت العربة.~The rover broke."));
+        else if (time <= 0) end(false, t("نفد الأكسجين.~Out of oxygen."));
+        else if (got == 3 && x < 8 && Math.abs(vx) < 3) end(true, t("عدت بالعينات، ومنها التربة البرتقالية الشهيرة!~Samples secured, including the famous orange soil!"));
+    }
+
+    final float[][] rocks = new float[9][4]; // x, y, size, ice
+    final java.util.Random random = new java.util.Random();
+    float power, spawn, hit;
+    int hull;
+
+    boolean flare() { return time % 15 > 11; }
+
+    void updateShip(float dt) {
+        time += dt; spawn -= dt; hit -= dt;
+        y = Math.max(0.12f, Math.min(0.78f, y + ((right ? 1 : 0) - (left ? 1 : 0)) * 0.55f * dt));
+        boolean shield = up && power > 0;
+        power = Math.max(0, Math.min(100, power - (shield ? 16 : -1) * dt));
+        for (float[] o : rocks) {
+            if (o[0] < -0.1f) {
+                if (spawn > 0) continue;
+                spawn = 0.65f - time * 0.004f;
+                o[0] = 1.1f; o[1] = 0.1f + random.nextFloat() * 0.7f;
+                o[2] = 0.07f + random.nextFloat() * 0.08f; o[3] = random.nextInt(6) == 0 ? 1 : 0;
+            }
+            o[0] -= (0.35f + time * 0.004f) * dt;
+            if (Math.abs(o[0] - 0.2f) * W < H * (0.12f + o[2] / 2) && Math.abs(o[1] - y) < 0.04f + o[2] / 2) {
+                if (o[3] == 1) power = Math.min(100, power + 30);
+                else if (!shield) { hull--; hit = 0.3f; }
+                o[0] = -1;
+            }
+        }
+        if (flare() && !shield && hit <= 0) { hull--; hit = 2; }
+        if (hull <= 0) end(false, t("تحطمت Starship.~Starship was destroyed."));
+        else if (time >= 75) end(true, t("وصلتم إلى المريخ!~You made it to Mars!"));
     }
 
     void end(boolean won, String why) {
         mode = won ? WIN : LOSE;
         message = why;
-        if (won && level == 1) host.save(2);
+        if (won) host.save(Math.min(3, level + 1));
     }
 
     void image(Canvas c, String name, float cx, float bottom, float h, boolean flip) {
         Bitmap b = img(name);
         float w = h * b.getWidth() / b.getHeight();
-        c.save();
-        if (flip) c.scale(-1, 1, cx, 0);
         c.drawBitmap(b, null, new RectF(cx - w / 2, bottom - h, cx + w / 2, bottom), paint);
-        c.restore();
+    }
+
+    void space(Canvas c, float scroll) {
+        c.drawColor(0xFF020106);
+        for (int i = 0; i < 160; i++) {
+            float sx = ((i * 733 % 997) / 997f * W - scroll * (1 + i % 3)) % W;
+            paint.setColor(i % 9 == 0 ? NEON : 0xFFCFD8FF);
+            c.drawCircle(sx < 0 ? sx + W : sx, (i * 389 % 991) / 991f * H, 1 + i % 3, paint);
+        }
+        paint.setColor(Color.WHITE);
+        image(c, "sun", W * 0.09f, H * 0.45f, H * 0.22f, false);
+        image(c, "earth", W * 0.84f, H * 0.45f, H * 0.2f, false);
+    }
+
+    void tiles(Canvas c, float shift, float top) {
+        float s = H * 0.4f;
+        for (float ty = top; ty < H; ty += s)
+            for (float tx = -(((shift % s) + s) % s); tx < W; tx += s)
+                c.drawBitmap(img("tile"), null, new RectF(tx, ty, tx + s + 1, ty + s + 1), paint);
+    }
+
+    void panel(Canvas c, RectF r, boolean lit) {
+        float k = H * 0.035f;
+        Path p = new Path();
+        p.moveTo(r.left + k, r.top); p.lineTo(r.right, r.top); p.lineTo(r.right, r.bottom - k);
+        p.lineTo(r.right - k, r.bottom); p.lineTo(r.left, r.bottom); p.lineTo(r.left, r.top + k); p.close();
+        paint.setColor(lit ? 0xCC6A1FB0 : 0xB00A0620);
+        c.drawPath(p, paint);
+        paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(H * 0.006f); paint.setColor(NEON);
+        c.drawPath(p, paint);
+        paint.setStyle(Paint.Style.FILL); paint.setColor(Color.WHITE);
     }
 
     void write(Canvas c, String s, float top, float size, int color) {
@@ -170,72 +248,102 @@ public class GameView extends View {
         last = now;
         if (mode == PLAY && hasWindowFocus()) {
             if (level == 1) updateLanding(dt);
-            else updateRover(dt);
+            else if (level == 2) updateRover(dt);
+            else updateShip(dt);
         }
-        c.drawColor(0xFF05030C);
-        paint.setColor(Color.WHITE);
-        if (mode == STORY) drawStory(c);
-        else {
-            image(c, "sky", W / 2, H, Math.max(H, W * 9 / 16), false);
+        if (mode == STORY || mode == OUTRO) {
+            String[] s = (mode == STORY ? INTRO : OUTRO_PAGES)[level - 1][page];
+            space(c, now / 1e8f % 100000);
+            image(c, s[0], W / 2, H * 0.66f, H * 0.6f, false);
+            panel(c, new RectF(W * 0.03f, H * 0.68f, W * 0.97f, H * 0.97f), false);
+            write(c, t(s[1]), H * 0.73f, 0.055f, Color.WHITE);
+            write(c, t("اضغط للمتابعة~Tap to continue"), H * 0.02f, 0.045f, NEON);
+        } else {
             if (level == 1) drawLanding(c);
-            else drawRover(c);
+            else if (level == 2) drawRover(c);
+            else drawShip(c);
             if (mode == PLAY) drawButtons(c);
             else {
-                box(c, 0, 0, W, H, 0xCC05030C);
-                write(c, mode == WIN ? "نجحت المهمة" : "فشلت المهمة", H * 0.2f, 0.12f, mode == WIN ? NEON : 0xFFFF3355);
-                write(c, message, H * 0.45f, 0.07f, Color.WHITE);
-                write(c, mode == LOSE ? "اضغط للمحاولة مرة أخرى" : level == 1 ? "اضغط للانتقال إلى Apollo 17" : "Starship قريباً. اضغط للعودة", H * 0.75f, 0.06f, NEON);
+                panel(c, new RectF(W * 0.08f, H * 0.14f, W * 0.92f, H * 0.88f), false);
+                write(c, t(mode == WIN ? "نجحت المهمة~MISSION COMPLETE" : "فشلت المهمة~MISSION FAILED"), H * 0.22f, 0.11f, mode == WIN ? NEON : 0xFFFF3355);
+                write(c, message, H * 0.46f, 0.065f, Color.WHITE);
+                write(c, t(mode == WIN ? "اضغط للمتابعة~Tap to continue" : "اضغط للمحاولة مرة أخرى~Tap to retry"), H * 0.73f, 0.055f, NEON);
             }
         }
         invalidate();
     }
 
-    void drawStory(Canvas c) {
-        String[] s = (level == 1 ? STORY11 : STORY17)[page];
-        Bitmap b = img(s[0]);
-        image(c, s[0], W / 2, H * 0.68f, Math.min(H * 0.68f, W * b.getHeight() / b.getWidth()), false);
-        box(c, 0, H * 0.68f, W, H, 0xEE2A1248);
-        box(c, 0, H * 0.68f, W, H * 0.69f, NEON);
-        write(c, s[1], H * 0.71f, 0.055f, Color.WHITE);
-        write(c, "اضغط للمتابعة ◀", H * 0.02f, 0.045f, NEON);
-    }
-
     void drawLanding(Canvas c) {
         float m = H * 0.6f / 170, floor = H * 0.78f, cam = x - W / 2 / m;
-        box(c, 0, floor, W, H, 0xFF55525C);
-        box(c, (200 - cam) * m, floor, (390 - cam) * m, floor + H * 0.03f, RED);
-        box(c, (420 - cam) * m, floor, (520 - cam) * m, floor + H * 0.03f, NEON);
-        for (int i = 205; i < 390; i += 17) {
-            paint.setColor(0xFF2E2B33);
-            c.drawCircle((i - cam) * m, floor, H * (0.012f + (i % 5) * 0.005f), paint);
-        }
-        paint.setColor(Color.WHITE);
+        space(c, x);
+        tiles(c, cam * m, floor);
+        box(c, (200 - cam) * m, floor, (390 - cam) * m, floor + H * 0.02f, RED);
+        box(c, (420 - cam) * m, floor, (520 - cam) * m, floor + H * 0.02f, NEON);
+        for (int i = 205; i < 390; i += 17) image(c, "rock", (i - cam) * m, floor + H * 0.01f, H * (0.03f + (i % 5) * 0.01f), false);
         float base = floor - y * m;
-        if (up && fuel > 0 && mode == PLAY) box(c, W / 2 - H * 0.015f, base - H * 0.02f, W / 2 + H * 0.015f, base + H * 0.06f, 0xFFFF8A30);
-        image(c, "lm", W / 2, base, H * 0.16f, false);
-        write(c, String.format("الارتفاع %.0f م   السرعة ↓%.1f  ↔%.1f   الوقود %.0f\nمنطقة الهبوط: %.0f م", y, -vy, vx, fuel, 470 - x), H * 0.02f, 0.045f, fuel < 10 ? 0xFFFF3355 : NEON);
-        if (alarm > 0) write(c, "⚠ إنذار 1202 - استمر!", H * 0.2f, 0.08f, 0xFFFF3355);
+        if (up && fuel > 0 && mode == PLAY) box(c, W / 2 - H * 0.012f, base - H * 0.02f, W / 2 + H * 0.012f, base + H * 0.07f, 0xFFFF8A30);
+        image(c, "lm", W / 2, base, H * 0.18f, false);
+        write(c, String.format(t("الارتفاع %.0f   السرعة ↓%.1f ↔%.1f   الوقود %.0f\nالهدف: %.0f م~ALT %.0f   SPEED ↓%.1f ↔%.1f   FUEL %.0f\nTARGET: %.0f m"), y, -vy, vx, fuel, 470 - x), H * 0.02f, 0.045f, fuel < 10 ? 0xFFFF3355 : NEON);
+        if (alarm > 0) write(c, t("إنذار 1202 - استمر!~1202 ALARM - GO!"), H * 0.2f, 0.08f, 0xFFFF3355);
     }
 
     void drawRover(Canvas c) {
-        float m = H / 40, floor = H * 0.65f, cam = x - W / 3 / m;
+        float m = H / 40, floor = H * 0.68f, cam = x - W / 3 / m;
+        space(c, x * 0.5f);
         Path p = new Path();
         p.moveTo(0, H);
         for (float sx = 0; sx <= W + 8; sx += 8) p.lineTo(sx, floor - ground(cam + sx / m) * m);
         p.lineTo(W + 8, H);
-        paint.setColor(0xFF55525C);
-        c.drawPath(p, paint);
-        paint.setColor(Color.WHITE);
+        p.close();
+        c.save(); c.clipPath(p); tiles(c, cam * m, floor - 4 * m); c.restore();
         image(c, "lm", (-6 - cam) * m, floor, H * 0.3f, false);
         for (int i = 0; i < 3; i++) {
             float sx = (stations[i] - cam) * m, gy = floor - ground(stations[i]) * m;
             box(c, sx, gy - H * 0.2f, sx + 6, gy, Color.LTGRAY);
             box(c, sx + 6, gy - H * 0.2f, sx + H * 0.1f, gy - H * 0.14f, taken[i] ? NEON : PURPLE);
         }
-        image(c, "rover", W / 3, floor - y * m, H * 0.18f, vx >= 0);
+        // عربة بعجلتين على التضاريس
+        float r = m * 1.1f, lift = y - ground(x);
+        float lx = W / 3 - 2.4f * m, rx = W / 3 + 2.4f * m;
+        float ly = floor - (ground(x - 2.4f) + lift) * m - r, ry = floor - (ground(x + 2.4f) + lift) * m - r;
+        c.save();
+        c.rotate((float) Math.toDegrees(Math.atan2(ry - ly, rx - lx)), W / 3, (ly + ry) / 2);
+        float mid = (ly + ry) / 2;
+        box(c, lx - r, mid - 1.6f * m, rx + r, mid - 0.7f * m, 0xFFB8BCC8);
+        box(c, W / 3 - 1.8f * m, mid - 2.2f * m, W / 3 + 0.8f * m, mid - 1.6f * m, 0xFFC99A2E);
+        image(c, "man", W / 3 - 0.4f * m, mid - 1.4f * m, 3.6f * m, false);
+        box(c, W / 3 + 2.2f * m, mid - 4 * m, W / 3 + 2.4f * m, mid - 1.6f * m, Color.LTGRAY);
+        paint.setColor(NEON); c.drawCircle(W / 3 + 2.3f * m, mid - 4.2f * m, 0.6f * m, paint);
+        c.restore();
+        for (float[] w : new float[][]{{lx, ly}, {rx, ry}}) {
+            paint.setColor(0xFF23222B); c.drawCircle(w[0], w[1], r, paint);
+            paint.setColor(0xFFC99A2E); c.drawCircle(w[0], w[1], r * 0.45f, paint);
+            paint.setColor(Color.WHITE); paint.setStrokeWidth(4);
+            double a = x / 1.1f;
+            c.drawLine(w[0], w[1], w[0] + (float) Math.cos(a) * r, w[1] + (float) Math.sin(a) * r, paint);
+        }
+        paint.setColor(Color.WHITE);
         float next = 0;
         for (int i = 2; i >= 0; i--) if (!taken[i]) next = stations[i];
-        write(c, String.format("الأكسجين %.0f ث   العينات %d/3   الضرر %d/3\n%s %.0f م", time, got, damage, got == 3 ? "عد إلى المركبة" : "الموقع التالي", Math.abs(next - x)), H * 0.02f, 0.045f, time < 20 ? 0xFFFF3355 : NEON);
+        write(c, String.format(t("الأكسجين %.0f   العينات %d/3   الضرر %d/3\nالمسافة %.0f م~OXYGEN %.0f   SAMPLES %d/3   DAMAGE %d/3\nDISTANCE %.0f m"), time, got, damage, Math.abs(next - x)), H * 0.02f, 0.045f, time < 20 ? 0xFFFF3355 : NEON);
+    }
+
+    void drawShip(Canvas c) {
+        space(c, time * W * 0.1f);
+        image(c, "mars", W * 0.9f, H * 0.5f + H * time / 300, H * (0.08f + time / 150), false);
+        for (float[] o : rocks) {
+            if (o[0] < -0.1f) continue;
+            if (o[3] == 1) { paint.setColor(NEON); c.drawCircle(o[0] * W, o[1] * H, H * 0.03f, paint); paint.setColor(Color.WHITE); }
+            else image(c, "rock", o[0] * W, (o[1] + o[2] / 2) * H, o[2] * H, false);
+        }
+        c.save();
+        c.rotate(90, W * 0.2f, y * H);
+        if (hit <= 0 || (int) (hit * 10) % 2 == 0) image(c, "ship", W * 0.2f, y * H + H * 0.13f, H * 0.26f, false);
+        c.restore();
+        if (up && power > 0) { paint.setColor(0x5500E5FF); c.drawCircle(W * 0.2f, y * H, H * 0.15f, paint); paint.setColor(Color.WHITE); }
+        write(c, String.format(t("المسافة المتبقية %.0f   الطاقة %.0f   الهيكل %d/3~TIME TO MARS %.0f   POWER %.0f   HULL %d/3"), Math.max(0, 75 - time), power, hull), H * 0.02f, 0.045f, NEON);
+        if (time % 15 > 8 && !flare()) write(c, t("توهج شمسي قادم!~SOLAR FLARE INCOMING!"), H * 0.14f, 0.07f, 0xFFFF8A30);
+        if (flare()) box(c, 0, 0, W, H, 0x55FF6A00);
     }
 
     RectF button(int i) {
@@ -244,19 +352,17 @@ public class GameView extends View {
     }
 
     void drawButtons(Canvas c) {
-        String[] labels = {"◀", "▶", level == 1 ? "▲" : "■"};
+        String[] labels = {level == 3 ? "▲" : "◀", level == 3 ? "▼" : "▶", level == 1 ? "▲" : level == 2 ? "■" : "◆"};
         boolean[] on = {left, right, up};
         text.setTextAlign(Paint.Align.CENTER);
         for (int i = 0; i < 3; i++) {
             RectF r = button(i);
-            paint.setColor(on[i] ? 0xCC6A1FB0 : 0x882A1248);
-            c.drawRoundRect(r, 30, 30, paint);
+            panel(c, r, on[i]);
             text.setTextSize(H * 0.09f);
             text.setColor(NEON);
             c.drawText(labels[i], r.centerX(), r.centerY() + H * 0.03f, text);
         }
         text.setTextAlign(Paint.Align.LEFT);
-        paint.setColor(Color.WHITE);
     }
 
     @Override
@@ -265,10 +371,13 @@ public class GameView extends View {
         if (mode != PLAY) {
             if (action != MotionEvent.ACTION_DOWN) return true;
             if (mode == STORY) {
-                if (++page >= (level == 1 ? STORY11 : STORY17).length) start();
+                if (++page >= INTRO[level - 1].length) start();
             } else if (mode == LOSE) start();
-            else if (level == 1) { level = 2; page = 0; mode = STORY; }
-            else host.showMenu();
+            else if (mode == WIN) { mode = OUTRO; page = 0; }
+            else if (++page >= OUTRO_PAGES[level - 1].length) {
+                if (level < 3) { level++; page = 0; mode = STORY; }
+                else host.showMenu();
+            }
             return true;
         }
         left = right = up = false;

@@ -16,6 +16,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        GameView.en = getPreferences(0).getBoolean("en", false);
         showMenu();
     }
 
@@ -30,14 +31,18 @@ public class MainActivity extends Activity {
         LinearLayout menu = new LinearLayout(this);
         menu.setOrientation(LinearLayout.VERTICAL);
         menu.setGravity(Gravity.CENTER);
-        String[] names = {"Start New Game", "Load Saved Game", "Settings", "Developer Account"};
+        String[] names = {GameView.t("لعبة جديدة~START NEW GAME"), GameView.t("متابعة اللعب~LOAD SAVED GAME"), GameView.t("الإعدادات~SETTINGS"), GameView.t("حساب المطور~DEVELOPER")};
         int[] colors = {0xFF006C99, 0xFF4B1D7A, 0xFF2A1248, 0xFF6E0F1F};
         for (int i = 0; i < 4; i++) {
             final int n = i;
             Button b = new Button(this);
             b.setText(names[i]);
             b.setTextColor(0xFF7DF9FF);
-            b.setBackgroundColor(colors[i]);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{colors[i], 0xFF0A0620});
+            bg.setStroke(4, 0xFF00E5FF);
+            bg.setCornerRadii(new float[]{36, 36, 0, 0, 36, 36, 0, 0});
+            b.setBackground(bg);
             b.setOnClickListener(v -> click(n));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
             p.setMargins(0, 8, 0, 8);
@@ -50,9 +55,14 @@ public class MainActivity extends Activity {
     private void click(int n) {
         if (n == 0) play(1);
         else if (n == 1) play(getPreferences(0).getInt("level", 1));
-        else if (n == 2) new AlertDialog.Builder(this).setTitle("Settings")
-                .setPositiveButton("Source Code", (d, w) -> open("https://github.com/omar-rashadooz/A.S.M"))
-                .setNegativeButton("Close", null).show();
+        else if (n == 2) new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog)
+                .setTitle(GameView.t("الإعدادات~Settings"))
+                .setItems(new String[]{"العربية (ARA)", "English (ENG)", "Source Code"}, (d, w) -> {
+                    if (w == 2) { open("https://github.com/omar-rashadooz/A.S.M"); return; }
+                    GameView.en = w == 1;
+                    getPreferences(0).edit().putBoolean("en", GameView.en).apply();
+                    showMenu();
+                }).show();
         else open("https://github.com/omar-rashadooz");
     }
 
