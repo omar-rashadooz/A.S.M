@@ -59,7 +59,7 @@ public class GameView extends View {
     GameView(MainActivity host, int level) {
         super(host);
         this.host = host;
-        this.level = Math.min(level, 3);
+        this.level = Math.min(level, 13);
     }
 
     Bitmap img(String name) {
@@ -80,12 +80,14 @@ public class GameView extends View {
         left = right = up = air = alarmDone = false;
         for (float[] o : rocks) o[0] = -1;
         power = 100; hull = 3; spawn = hit = 0;
+        foes.clear(); shots.clear(); kills = 0; cool = 0; boss = false;
+        if (level >= 4) { y = 0.5f; hull = 5 + (level - 3) / 2; }
         damage = got = 0;
         alarm = 0;
         x = 0;
         taken[0] = taken[1] = taken[2] = false;
         if (level == 1) { y = 150; vx = 8; vy = -4; fuel = 45; }
-        else if (level == 3) { y = 0.5f; time = 0; }
+        else if (level >= 3) { y = 0.5f; time = 0; }
         else { y = ground(0); vx = vy = 0; time = 100; }
     }
 
@@ -179,10 +181,119 @@ public class GameView extends View {
         else if (time >= 75) end(true, t("وصلتم إلى المريخ!~You made it to Mars!"));
     }
 
+    static final String[] WAR = {
+        "تدريب: القمر الصناعي يصد طائرات الاستطلاع.~Training: the satellite repels scout drones.",
+        "أول مقاتلة لك. احمِ قاعدة المريخ.~Your first fighter. Defend the Mars base.",
+        "كمين في حزام الكويكبات.~Ambush in the asteroid belt.",
+        "رافق قافلة الوقود قرب المشتري.~Escort the fuel convoy near Jupiter.",
+        "قائد الأسطول الأحمر يظهر عند زحل!~The Red Fleet commander appears at Saturn!",
+        "اخترق الحصار حول أورانوس.~Break the blockade around Uranus.",
+        "إشارة استغاثة من نبتون.~A distress call from Neptune.",
+        "الهجوم المضاد عند بلوتو.~Counterattack at Pluto.",
+        "بوابة العدو على حافة النظام الشمسي.~The enemy gate at the edge of the system.",
+        "المعركة الأخيرة: السفينة الأم ضد السفينة الأم.~Final battle: mothership against mothership."};
+    static final String[][] FINALE = {{"earth", "انتصرت البشرية. الفضاء صار حراً.~Humanity wins. Space is free."}};
+    final java.util.ArrayList<float[]> foes = new java.util.ArrayList<>(); // x, y, hp, size, cool, boss
+    final java.util.ArrayList<float[]> shots = new java.util.ArrayList<>(); // x, y, vx, vy
+    int kills;
+    float cool;
+    boolean boss;
+
+    int mission() { return level - 3; }
+    String hero() { return "s" + Math.min(9, mission()); }
+    int quota() { return 6 + 2 * mission(); }
+
+    String[][] pages() {
+        if (level < 4) return (mode == OUTRO ? OUTRO_PAGES : INTRO)[level - 1];
+        if (mode == OUTRO) return FINALE;
+        return new String[][]{{hero(), WAR[mission() - 1]}};
+    }
+
+    void updateWar(float dt) {
+        int n = mission();
+        time += dt; spawn -= dt; cool -= dt; hit -= dt;
+        y = Math.max(0.15f, Math.min(0.75f, y + ((right ? 1 : 0) - (left ? 1 : 0)) * 0.6f * dt));
+        boolean shield = up && power > 0;
+        power = Math.max(0, Math.min(100, power - (shield ? 30 : -8) * dt));
+        if (cool <= 0) {
+            cool = 0.4f - n * 0.02f;
+            int guns = n <= 3 ? 1 : n <= 6 ? 2 : 3;
+            for (int i = 0; i < guns; i++) shots.add(new float[]{0.24f, y + (i - (guns - 1) / 2f) * 0.05f, 0.9f, 0});
+        }
+        if (spawn <= 0 && kills < quota()) {
+            spawn = 1.4f - n * 0.08f;
+            foes.add(new float[]{1.1f, 0.18f + random.nextFloat() * 0.55f, 1 + n / 3, 0.13f, 1, 0});
+        }
+        if (kills >= quota() && !boss && n % 5 == 0) {
+            boss = true;
+            foes.add(new float[]{1.2f, 0.45f, 8 * n, 0.4f, 1, 1});
+        }
+        for (float[] f : foes) {
+            boolean big = f[5] == 1;
+            if (big) { f[0] = Math.max(0.78f, f[0] - 0.15f * dt); f[1] = 0.45f + 0.2f * (float) Math.sin(time); }
+            else { f[0] -= (0.12f + n * 0.012f) * dt; if (f[0] < -0.1f) f[0] = 1.1f; }
+            f[4] -= dt;
+            if (f[4] <= 0 && f[0] < 1) {
+                f[4] = big ? 0.7f : 2.2f - n * 0.1f;
+                for (int i = big ? -1 : 0; i <= (big ? 1 : 0); i++)
+                    shots.add(new float[]{f[0] - 0.04f, f[1], -(0.4f + n * 0.02f), i * 0.15f});
+            }
+            if (Math.abs(f[0] - 0.2f) * W < H * (f[3] / 2 + 0.07f) && Math.abs(f[1] - y) < f[3] / 2 + 0.04f) {
+                if (!shield && hit <= 0) { hull--; hit = 1; }
+            }
+        }
+        for (java.util.Iterator<float[]> it = shots.iterator(); it.hasNext(); ) {
+            float[] s = it.next();
+            s[0] += s[2] * dt; s[1] += s[3] * dt;
+            boolean gone = s[0] < -0.05f || s[0] > 1.05f;
+            if (s[2] > 0) {
+                for (float[] f : foes) {
+                    if (!gone && f[2] > 0 && Math.abs(f[0] - s[0]) * W < H * f[3] / 2 && Math.abs(f[1] - s[1]) < f[3] / 2) {
+                        gone = true;
+                        if (--f[2] <= 0 && f[5] == 0) kills++;
+                    }
+                }
+            } else if (Math.abs(s[0] - 0.2f) * W < H * 0.07f && Math.abs(s[1] - y) < 0.05f) {
+                gone = true;
+                if (!shield && hit <= 0) { hull--; hit = 0.6f; }
+            }
+            if (gone) it.remove();
+        }
+        boolean bossDown = false;
+        for (java.util.Iterator<float[]> it = foes.iterator(); it.hasNext(); ) {
+            float[] f = it.next();
+            if (f[2] <= 0) { bossDown |= f[5] == 1; it.remove(); }
+        }
+        if (hull <= 0) end(false, t("تحطمت مركبتك.~Your ship was destroyed."));
+        else if (bossDown || (kills >= quota() && n % 5 != 0)) end(true, t("المنطقة آمنة.~Sector secured."));
+    }
+
+    void ship(Canvas c, String name, float cx, float cy, float size, float angle) {
+        c.save();
+        c.rotate(angle, cx, cy);
+        image(c, name, cx, cy + size / 2, size, false);
+        c.restore();
+    }
+
+    void drawWar(Canvas c) {
+        space(c, time * W * 0.15f);
+        for (float[] s : shots) {
+            paint.setColor(s[2] > 0 ? NEON : 0xFFFF3355);
+            c.drawRoundRect(new RectF(s[0] * W - H * 0.02f, s[1] * H - 5, s[0] * W + H * 0.02f, s[1] * H + 5), 5, 5, paint);
+        }
+        paint.setColor(Color.WHITE);
+        paint.setColorFilter(new PorterDuffColorFilter(0xFFFF6070, PorterDuff.Mode.MULTIPLY));
+        for (float[] f : foes) ship(c, f[5] == 1 ? "s" + (mission() == 10 ? 9 : 7) : "s" + (2 + mission() % 3), f[0] * W, f[1] * H, f[3] * H, -90);
+        paint.setColorFilter(null);
+        if (hit <= 0 || (int) (hit * 10) % 2 == 0) ship(c, hero(), W * 0.2f, y * H, H * 0.2f, 90);
+        if (up && power > 0) { paint.setColor(0x5500E5FF); c.drawCircle(W * 0.2f, y * H, H * 0.14f, paint); paint.setColor(Color.WHITE); }
+        write(c, String.format(t("المهمة %d/10   الأعداء %d/%d   الهيكل %d   الدرع %.0f~MISSION %d/10   KILLS %d/%d   HULL %d   SHIELD %.0f"), mission(), Math.min(kills, quota()), quota(), hull, power), H * 0.02f, 0.045f, NEON);
+    }
+
     void end(boolean won, String why) {
         mode = won ? WIN : LOSE;
         message = why;
-        if (won) host.save(Math.min(3, level + 1));
+        if (won) host.save(Math.min(13, level + 1));
     }
 
     void image(Canvas c, String name, float cx, float bottom, float h, boolean flip) {
@@ -258,10 +369,11 @@ public class GameView extends View {
         if (mode == PLAY && hasWindowFocus()) {
             if (level == 1) updateLanding(dt);
             else if (level == 2) updateRover(dt);
-            else updateShip(dt);
+            else if (level == 3) updateShip(dt);
+            else updateWar(dt);
         }
         if (mode == STORY || mode == OUTRO) {
-            String[] s = (mode == STORY ? INTRO : OUTRO_PAGES)[level - 1][page];
+            String[] s = pages()[page];
             space(c, now / 1e8f % 100000);
             image(c, s[0], W / 2, H * 0.66f, H * 0.6f, false);
             panel(c, new RectF(W * 0.03f, H * 0.68f, W * 0.97f, H * 0.97f), false);
@@ -270,7 +382,8 @@ public class GameView extends View {
         } else {
             if (level == 1) drawLanding(c);
             else if (level == 2) drawRover(c);
-            else drawShip(c);
+            else if (level == 3) drawShip(c);
+            else drawWar(c);
             if (mode == PLAY) drawButtons(c);
             else {
                 panel(c, new RectF(W * 0.08f, H * 0.14f, W * 0.92f, H * 0.88f), false);
@@ -361,7 +474,7 @@ public class GameView extends View {
     }
 
     void drawButtons(Canvas c) {
-        String[] labels = {level == 3 ? "▲" : "◀", level == 3 ? "▼" : "▶", level == 1 ? "▲" : level == 2 ? "■" : "◆"};
+        String[] labels = {level >= 3 ? "▲" : "◀", level >= 3 ? "▼" : "▶", level == 1 ? "▲" : level == 2 ? "■" : "◆"};
         boolean[] on = {left, right, up};
         text.setTextAlign(Paint.Align.CENTER);
         for (int i = 0; i < 3; i++) {
@@ -380,11 +493,15 @@ public class GameView extends View {
         if (mode != PLAY) {
             if (action != MotionEvent.ACTION_DOWN) return true;
             if (mode == STORY) {
-                if (++page >= INTRO[level - 1].length) start();
+                if (++page >= pages().length) start();
             } else if (mode == LOSE) start();
-            else if (mode == WIN) { mode = OUTRO; page = 0; }
-            else if (++page >= OUTRO_PAGES[level - 1].length) {
-                if (level < 3) { level++; page = 0; mode = STORY; }
+            else if (mode == WIN) {
+                page = 0;
+                if (level >= 4 && level < 13) { level++; mode = STORY; }
+                else mode = OUTRO;
+            }
+            else if (++page >= pages().length) {
+                if (level < 13) { level++; page = 0; mode = STORY; }
                 else host.showMenu();
             }
             return true;
