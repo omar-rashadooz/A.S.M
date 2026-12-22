@@ -1,0 +1,6 @@
+*.jks
+*.p12
+*.pem
+keystore.txt
+build/
+.gradle/

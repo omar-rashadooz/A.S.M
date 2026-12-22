@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' version '8.7.3' }
+
+android {
+    namespace 'com.rashadooz.space'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.rashadooz.space'
+        minSdk 24
+        targetSdk 35
+        versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+        versionName '0.1'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('release.jks')
+            storeType 'PKCS12'
+            storePassword System.getenv('KEY_PASS')
+            keyAlias 'board'
+            keyPassword System.getenv('KEY_PASS')
+        }
+    }
+    buildTypes {
+        release { signingConfig signingConfigs.release }
+    }
+}
